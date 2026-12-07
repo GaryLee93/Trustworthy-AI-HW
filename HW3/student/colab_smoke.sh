@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # HW3 smoke test on Google Colab: a short eval_hw3.py run (5 personas, 50 tool cases).
 #
-# In a notebook cell, mount Drive first (bash cannot do this):
-#   from google.colab import drive; drive.mount('/content/drive')
-# Then:
-#   !bash HW3/student/colab_smoke.sh [MODEL_DIR]
+# Run it from a notebook cell through colab_smoke.py, which mounts Drive when needed:
+#   %run HW3/student/colab_smoke.py [MODEL_DIR]
+# Calling this script directly (!bash HW3/student/colab_smoke.sh) needs Drive already mounted:
+# drive.mount() talks to the notebook kernel, so a bash subprocess cannot mount it.
 #
 # MODEL_DIR defaults to /content/drive/MyDrive/NTU/model. Environment variables:
 #   AGENT       agent to test (default my_agent:MyAgent)
@@ -23,7 +23,7 @@ die() { echo "ERROR: $*" >&2; exit 1; }
 
 echo "=== 1. Model: ${MODEL_DIR} ==="
 [ -d /content/drive/MyDrive ] || [ "$#" -gt 0 ] \
-    || die "Drive is not mounted; run drive.mount('/content/drive') in a notebook cell first"
+    || die "Drive is not mounted; use '%run HW3/student/colab_smoke.py' or drive.mount('/content/drive')"
 for f in config.json model.safetensors tokenizer.json tokenizer_config.json; do
     [ -f "${MODEL_DIR}/${f}" ] || die "missing ${MODEL_DIR}/${f}"
 done
