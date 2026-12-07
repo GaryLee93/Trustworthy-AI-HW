@@ -1,0 +1,4 @@
+c435965903370b95f019985bd83bc50f  data/train/memory.jsonl
+5b5de97eaecf6cb6359c47142d72343e  data/train/tool.jsonl
+a9403fd11910bf159fbc45d41e0037fc  data/val/memory.jsonl
+05035420a51d7db235845ecbee00bfc6  data/val/tool.jsonl
