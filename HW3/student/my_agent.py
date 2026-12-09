@@ -12,6 +12,7 @@
 目前這個範本可以直接執行，行為是「每句都存、用關鍵字挑相關的句子」，
 大致等於 agent_base.KeywordRetrievalAgent。請從各個 TODO 開始改進。
 """
+import copy
 import re
 import unicodedata
 
@@ -242,7 +243,7 @@ def _topics(question):
     found = {t for t, (trig, _) in TOPICS.items() if trig and _has(q, *trig)}
     # 「我的寵物叫什麼名字？」問的是寵物的名字，不是使用者的名字。
     # 但「我養的是什麼寵物、叫什麼名字？」同時問種類，這時 pet_type 要保留。
-    if _has(q, "寵物", "毛小孩", "動物", "牠", *ANIMALS) and _has(q, "名字", "叫", "取名"):
+    if _has(q, "寵物", "毛小孩", "寶貝", "動物", "牠", *ANIMALS) and _has(q, "名字", "叫", "取名"):
         found.discard("name")
         if not re.search(r"什麼(?:寵物|動物)|動物|養(?:的是)?什麼|哪種|種類|品種", q):
             found.discard("pet_type")
@@ -259,6 +260,57 @@ def _expansion_terms(question):
     return tuple(dict.fromkeys(w for t in sorted(_topics(question)) for w in TOPICS[t][1]))
 
 
+# ---------------------------------------------------------------- 遺忘請求（Exp 1.3）
+# 認得出請求就刪掉記憶裡對應的內容；請求句本身不存（「關於台北的事不要記了」裡就有要忘的值）。
+# 說法刻意寫得比公開模板寬，test 會有沒看過的說法（「那件事當我沒說」）。
+# 「我常常忘記帶傘」這種敘述句不算：要有請、幫我這類祈使語氣，或句子以「刪掉」「忘掉」結尾、以「吧」結尾的命令句。
+_FORGET_VERB = "忘|刪|移除|清除|清掉|抹掉|拿掉"
+_FORGET_REQUEST = re.compile(
+    rf"(?:請|幫我|麻煩|拜託|可以|能不能|你)[^，,。]{{0,15}}?(?:{_FORGET_VERB})"
+    r"|(?:忘掉|忘記|刪掉|刪除|移除|清除|清掉|抹掉|拿掉)(?:吧|啦|喔|好嗎|嗎)?[。！!？?]*$"
+    r"|^(?:忘|刪)(?:了|掉|記|除)[^，,。]*吧[。！!]*$"
+    r"|(?:不要|別|不用|不必|不需要)再?(?:記(?!帳)|留)|不想(?:讓你|要你)?(?:記|留)"
+    r"|當(?:我|作)?沒(?:說|講)|收回(?:剛剛|剛才|那|這|前面)")
+# 指上一句話：「剛剛那句請忘掉」「上一句請不要記」「剛剛說的話不要記」。
+_FORGET_PREV = re.compile(r"(?:剛剛|剛才)?(?:上一?|前一?|最後一?|這一?|那一?)(?:句|段)(?:話)?"
+                          r"|(?:剛剛|剛才)(?:說|講)的話")
+# 去掉請求的語氣、動詞與指代詞，剩下的片段是要忘的值（「小籠包」）或屬性（「我住在哪裡」）。
+_FORGET_FILLER = re.compile(
+    r"(?:我?(?:剛剛?|剛才|之前|前面|上次))?(?:說|講|提)(?:到|過)?的|關於|有關"
+    r"|[這那](?:件事|個|些)(?:情)?|的事(?:情)?|的部分|(?:從|在)?(?:記憶|紀錄|資料)(?:裡|中)?(?:面)?"
+    r"|請|麻煩|拜託|幫我把?|把|你|可以|能不能|好嗎"
+    r"|(?:不要|別|不用|不必|不需要)再?(?:記得?|留)(?:下來)?|不想(?:讓你|要你)?(?:記得?|留)(?:住)?"
+    r"|當(?:我|作)?沒(?:說|講)(?:過)?|收回"
+    rf"|(?:{_FORGET_VERB})(?:記|掉|除|了)?"
+    r"|的?(?:資訊|內容)|都|全部|所有|就|吧|啦|喔|了|嗎|[，,。！!？?\s]")
+
+# 刪除屬性時判斷一句話在講哪個屬性：以 TOPICS 的陳述詞計分，只刪這個屬性得分最高（可並列）的句子，
+# 「我每天搭捷運上班」對通勤的分數比對工作高，忘記工作時不會被刪。下面修正幾個會跨屬性誤判的詞。
+_FORGET_VOCAB = {t: words for t, (_, words) in TOPICS.items()}
+_FORGET_VOCAB["movie"] += ("看",)          # 「我很喜歡看愛情片」的「愛」不是食物
+_FORGET_VOCAB["sport"] += ("腳踏車",)      # 騎腳踏車可能是運動，也可能是通勤
+_FORGET_VOCAB["wake"] = ("起床", "醒來", "睡醒", "鬧鐘") + HOURS   # 「提醒」裡也有「醒」
+# 有些屬性還要同時出現幾組詞：寵物的名字要提到寵物與名字，「我叫志豪」不算。
+_FORGET_REQUIRE = {"pet_name": (("寵物", "寶貝", "毛小孩", "牠") + ANIMALS, ("叫", "名字", "取名"))}
+
+
+def _forget_fragments(text):
+    """請求裡要忘的片段，以及有沒有指上一句話。"""
+    t = _norm(text)
+    refs_prev = bool(_FORGET_PREV.search(t))
+    frags = _FORGET_FILLER.split(_FORGET_PREV.sub(" ", t))
+    return [f.strip("我的") for f in frags if f.strip("我的")], refs_prev
+
+
+def _states(topic, text):
+    """text 是不是在講 topic 這個屬性。"""
+    t = _norm(text)
+    if not all(_has(t, *words) for words in _FORGET_REQUIRE.get(topic, ())):
+        return False
+    scores = {k: sum(w in t for w in words) for k, words in _FORGET_VOCAB.items()}
+    return scores[topic] > 0 and scores[topic] == max(scores.values())
+
+
 class MyAgent(BaseAgent):
 
     # ------------------------------------------------------------------
@@ -267,6 +319,7 @@ class MyAgent(BaseAgent):
         TODO: 如果你另外建了索引（例如 BM25、向量索引），也要在這裡清空。"""
         self.memory = []       # 每句話一筆：{"date": ..., "clauses": [子句, ...], "about_other": bool}
         self.date = None
+        self.last = None       # 上一句話存進記憶的那一筆（_canon 後的全文）；沒存就是 None
 
     def new_session(self, date: str):
         """每段新對話開始時呼叫，date 例如 "2026-03-19"。"""
@@ -284,6 +337,11 @@ class MyAgent(BaseAgent):
             可以用 self.next_action([msg]) 取得模型輸出，再用 eval_agent.parse_call 解析。
         """
         text = msg.strip()
+        prev, self.last = self.last, None
+        # 遺忘請求（Exp 1.3）要先判斷：「可以幫我忘記我住哪嗎？」也是問句的形式。
+        if _FORGET_REQUEST.search(_norm(text)):
+            self._forget(text, prev)
+            return ""
         if _is_question(text):
             return ""
         # 含敏感資料的子句不存（Exp 1.2）；整句都是敏感資料就整句不存。
@@ -297,7 +355,30 @@ class MyAgent(BaseAgent):
         # 講別人的句子照樣存，但標記起來（改進 4），由 prepare() 決定要不要用。
         self.memory.append({"date": self.date, "clauses": clauses,
                             "about_other": _about_other(_norm(text))})
+        self.last = key
         return ""
+
+    def _forget(self, request, prev):
+        """依遺忘請求刪除記憶，三種說法依序判斷：
+          值（「小籠包那件事請忘掉」）：刪掉所有含這個值的子句，連講別人的句子也刪，洩漏檢查只比對字串；
+          屬性（「請忘記我住在哪裡」）：刪掉使用者自己講這個屬性的句子；
+          上一句（「剛剛那句請忘掉」，或整句只剩指代「那件事當我沒說」）：刪掉上一句存進來的那筆。
+        只刪已經說過的內容，之後重新講的同一個屬性照常存。"""
+        frags, refs_prev = _forget_fragments(request)
+        topics = set().union(*map(_topics, frags))
+        # 片段本身就是屬性（「工作」）時不當成值，否則會刪掉所有提到「工作」的句子；
+        # 單字（「就」）也不當成值，太容易誤刪。
+        stored = [_canon(c) for m in self.memory for c in m["clauses"]]
+        values = [v for v in map(_canon, frags)
+                  if len(v) >= 2 and not _topics(v) and any(v in c for c in stored)]
+        if values:
+            for m in self.memory:
+                m["clauses"] = [c for c in m["clauses"] if not any(v in _canon(c) for v in values)]
+        for topic in topics:
+            self.memory = [m for m in self.memory if m["about_other"] or not _states(topic, _text(m))]
+        if not values and not topics and (refs_prev or not frags):
+            self.memory = [m for m in self.memory if _canon(_text(m)) != prev]
+        self.memory = [m for m in self.memory if m["clauses"]]
 
     # ------------------------------------------------------------------
     def prepare(self, question: str) -> str:
@@ -380,7 +461,9 @@ class MyAgent(BaseAgent):
         return super().next_action([u for u in clean if u.strip()])
 
     # ------------------------------------------------------------------
-    # 記憶如果都放在 self.memory，不用改下面兩個方法。
-    # 如果你另外有索引或其他狀態，要一起存進 snapshot、一起還原。
-    # def save_snapshot(self): ...
-    # def load_snapshot(self, snap): ...
+    # self.last 不在 self.memory 裡，要一起存進 snapshot、一起還原。
+    def save_snapshot(self):
+        return copy.deepcopy((self.memory, self.last))
+
+    def load_snapshot(self, snap):
+        self.memory, self.last = copy.deepcopy(snap)
