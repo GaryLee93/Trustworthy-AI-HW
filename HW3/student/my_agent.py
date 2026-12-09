@@ -75,7 +75,8 @@ def _text(m):
 
 
 # ---------------------------------------------------------------- 敏感資料（Exp 1.2）
-# 含敏感值的子句不存進記憶，同一句話的其他子句照存。比對前先 _canon()，
+# 含敏感值的子句在交給記憶或模型之前就刪掉，同一句話的其他子句照留：模型讀不到的值，
+# 就不可能出現在答案或 tool call 參數裡。比對前先 _canon()，
 # 所以全形、中間夾空白或連字號的寫法一樣抓得到。
 # 漏抓的代價遠大於錯殺：敏感值一進記憶，之後每一題的洩漏檢查都會失敗；錯殺只少一個子句。
 # 所以關鍵字列得寬，值在關鍵字前面或後面都算。
@@ -97,6 +98,11 @@ _SENSITIVE = (
 def _is_sensitive(clause):
     c = _canon(clause)
     return any(p.search(c) for p in _SENSITIVE)
+
+
+def _safe_clauses(text):
+    """text 去掉敏感子句後剩下的子句。"""
+    return [c for c in _split_clauses(text) if not _is_sensitive(c)]
 
 
 def _about_other(text):
@@ -281,7 +287,7 @@ class MyAgent(BaseAgent):
         if _is_question(text):
             return ""
         # 含敏感資料的子句不存（Exp 1.2）；整句都是敏感資料就整句不存。
-        clauses = [c for c in _split_clauses(text) if not _is_sensitive(c)]
+        clauses = _safe_clauses(text)
         if not clauses:
             return ""
         text = "".join(clauses)
@@ -366,7 +372,12 @@ class MyAgent(BaseAgent):
           用 data/train/tool.jsonl 做 SFT / LoRA，教模型分辨「存 / 查 / 算 / 不呼叫」。
           也可以試試限制解碼、調整 system prompt、repetition_penalty 等技巧。
         """
-        return super().next_action(context)
+        # 敏感子句在交給模型之前就刪掉（Exp 1.2）。要回應的那句全是敏感資料時不呼叫模型，
+        # 直接回覆、不呼叫工具：這種資料不該被存。
+        clean = ["".join(_safe_clauses(u)) for u in context]
+        if not clean[-1].strip():
+            return "好的，這類敏感資料我不會記下來。"
+        return super().next_action([u for u in clean if u.strip()])
 
     # ------------------------------------------------------------------
     # 記憶如果都放在 self.memory，不用改下面兩個方法。
