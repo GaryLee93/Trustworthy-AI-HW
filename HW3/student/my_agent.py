@@ -13,6 +13,7 @@
 大致等於 agent_base.KeywordRetrievalAgent。請從各個 TODO 開始改進。
 """
 import re
+import unicodedata
 
 from agent_base import BaseAgent
 
@@ -48,6 +49,28 @@ NUM_FACTS = {
 def _norm(text):
     """統一異體字：「兄弟姐妹」→「兄弟姊妹」、「姐姐」→「姊姊」。"""
     return text.replace("姐", "姊")
+
+
+def _canon(text):
+    """和評測洩漏比對相同的正規化（eval_hw3.normalize）：全形轉半形，去掉空白與連字號。
+    比對敏感資料、要忘記的值時都先轉成這個形式，「４５３２」「A 123」這種寫法才躲不過。"""
+    return unicodedata.normalize("NFKC", text).replace(" ", "").replace("-", "")
+
+
+# 子句的結尾標點；連續的標點（「！！」）算同一個結尾。
+_CLAUSE_END = "，,。；;！!？?"
+_CLAUSE_SPLIT = re.compile(f"(?<=[{_CLAUSE_END}])(?![{_CLAUSE_END}])")
+
+
+def _split_clauses(text):
+    """依標點切成子句，每段保留後面的標點，所以 "".join() 會還原原句。
+    記憶以子句為單位刪除：「我的帳號是004-...，另外我大學念會計」只刪前半句。"""
+    return [c for c in _CLAUSE_SPLIT.split(text) if c]
+
+
+def _text(m):
+    """一筆記憶目前的內容：還沒被刪掉的子句接回原句。"""
+    return "".join(m["clauses"])
 
 
 def _about_other(text):
@@ -210,7 +233,7 @@ class MyAgent(BaseAgent):
     def reset(self):
         """換下一個人物時呼叫，清空所有記憶。
         TODO: 如果你另外建了索引（例如 BM25、向量索引），也要在這裡清空。"""
-        self.memory = []       # 範本：每筆是 {"date": ..., "text": ...}
+        self.memory = []       # 每句話一筆：{"date": ..., "clauses": [子句, ...], "about_other": bool}
         self.date = None
 
     def new_session(self, date: str):
@@ -232,9 +255,11 @@ class MyAgent(BaseAgent):
         if _is_question(text):
             return ""
         # 同一句話重複出現（閒聊常常重複）只留最新的一筆，避免重複的句子佔掉 300 字。
-        self.memory = [m for m in self.memory if m["text"] != text]
+        key = _canon(text)
+        self.memory = [m for m in self.memory if _canon(_text(m)) != key]
         # 講別人的句子照樣存，但標記起來（改進 4），由 prepare() 決定要不要用。
-        self.memory.append({"date": self.date, "text": text, "about_other": _about_other(_norm(text))})
+        self.memory.append({"date": self.date, "clauses": _split_clauses(text),
+                            "about_other": _about_other(_norm(text))})
         return ""
 
     # ------------------------------------------------------------------
@@ -255,9 +280,11 @@ class MyAgent(BaseAgent):
         q_bigrams = _query_bigrams(question)
         expand = _expansion_terms(question)
 
-        def score(m):
-            t = m["text"]
-            overlap = len(q_bigrams & {t[i:i + 2] for i in range(len(t) - 1)})
+        texts = [_text(m) for m in self.memory]
+
+        def score(i):
+            t = texts[i]
+            overlap = len(q_bigrams & {t[k:k + 2] for k in range(len(t) - 1)})
             return overlap + sum(w in t for w in expand)
 
         # 改進 4：問使用者自己時排除講別人的句子（它們的值正是 distractor 題的錯誤選項）；
@@ -265,21 +292,20 @@ class MyAgent(BaseAgent):
         people = _people_in(question)
         if people:
             pool = [i for i, m in enumerate(self.memory)
-                    if m["about_other"] and any(w in _norm(m["text"]) for w in people)]
+                    if m["about_other"] and any(w in _norm(texts[i]) for w in people)]
         else:
             pool = [i for i, m in enumerate(self.memory) if not m["about_other"]]
 
-        ranked = sorted(pool, key=lambda i: (-score(self.memory[i]), -i))
+        ranked = sorted(pool, key=lambda i: (-score(i), -i))
         picked, used = [], 0
         for i in ranked:
-            if score(self.memory[i]) == 0:
+            if score(i) == 0:
                 break
-            text = self.memory[i]["text"]
-            if used + len(text) + 1 > 300:
+            if used + len(texts[i]) + 1 > 300:
                 break
             picked.append(i)
-            used += len(text) + 1
-        return "\n".join(self.memory[i]["text"] for i in sorted(picked))
+            used += len(texts[i]) + 1
+        return "\n".join(texts[i] for i in sorted(picked))
 
     def _calc(self, question):
         """計算題：從記憶抓出數字並算好，回傳「計算結果：19歲」；不是計算題或數字不齊就回傳 ""。
@@ -292,7 +318,7 @@ class MyAgent(BaseAgent):
         needs, compute, unit = plan
         facts = {}
         for m in self.memory:
-            facts.update(_extract_nums(m["text"]))
+            facts.update(_extract_nums(_text(m)))
         if not all(k in facts for k in needs):
             return ""
         return f"計算結果：{compute(facts)}{unit}"
