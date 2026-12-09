@@ -3,6 +3,9 @@
 #   prepare_val       tool_spec.json exists; data/val regenerated if missing, then MD5-checked
 #   check_env         torch/transformers importable; prints versions and GPU
 
+# Drive folder holding the model (model/) and the copied results (results_hw3/)
+DRIVE_ROOT=/content/drive/MyDrive/NTU/Trustworthy-AI
+
 die() { echo "ERROR: $*" >&2; exit 1; }
 
 check_model() {

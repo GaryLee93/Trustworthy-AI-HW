@@ -7,17 +7,18 @@
 # Mount Drive in a notebook cell first (drive.mount() cannot run from bash), then:
 #   bash HW3/student/colab_baseline.sh [MODEL_DIR]
 #
-# MODEL_DIR defaults to /content/drive/MyDrive/NTU/model (must be the final HW2 model). Environment variables:
+# MODEL_DIR defaults to $DRIVE_ROOT/model (DRIVE_ROOT is set in colab_common.sh; must be the final HW2 model).
+# Environment variables:
 #   HW2_REF     commit holding the unchanged HW2 my_agent.py (default e9e15e4)
 #   SAVE_DIR    where results_hw3/ is copied when done, since /content is wiped with the runtime
-#               (default /content/drive/MyDrive/NTU/results_hw3; empty string skips the copy)
+#               (default $DRIVE_ROOT/results_hw3; empty string skips the copy)
 set -euo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")"
 source ./colab_common.sh
-MODEL_DIR="${1:-/content/drive/MyDrive/NTU/model}"
+MODEL_DIR="${1:-${DRIVE_ROOT}/model}"
 HW2_REF="${HW2_REF:-e9e15e4}"
-SAVE_DIR="${SAVE_DIR-/content/drive/MyDrive/NTU/Trustworthy-AI/results_hw3}"
+SAVE_DIR="${SAVE_DIR-${DRIVE_ROOT}/results_hw3}"
 
 echo "=== 1. Model: ${MODEL_DIR} ==="
 check_model "${MODEL_DIR}"

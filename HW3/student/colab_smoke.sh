@@ -6,7 +6,7 @@
 # Calling this script directly (!bash HW3/student/colab_smoke.sh) needs Drive already mounted:
 # drive.mount() talks to the notebook kernel, so a bash subprocess cannot mount it.
 #
-# MODEL_DIR defaults to /content/drive/MyDrive/NTU/model. Environment variables:
+# MODEL_DIR defaults to $DRIVE_ROOT/model (DRIVE_ROOT is set in colab_common.sh). Environment variables:
 #   AGENT       agent to test (default my_agent:MyAgent)
 #   LIMIT       personas in the memory eval (default 5)
 #   LIMIT_TOOL  tool cases (default 50)
@@ -14,7 +14,7 @@ set -euo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")"
 source ./colab_common.sh
-MODEL_DIR="${1:-/content/drive/MyDrive/NTU/model}"
+MODEL_DIR="${1:-${DRIVE_ROOT}/model}"
 AGENT="${AGENT:-my_agent:MyAgent}"
 LIMIT="${LIMIT:-5}"
 LIMIT_TOOL="${LIMIT_TOOL:-50}"
