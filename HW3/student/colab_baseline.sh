@@ -40,18 +40,6 @@ git diff --quiet "${HW2_REF}" -- my_agent.py \
     && echo "my_agent.py is unchanged since ${HW2_REF}" \
     || echo "my_agent.py has changed since ${HW2_REF}; the baseline uses the ${HW2_REF} version"
 
-run_eval() {  # out_name [eval_hw3.py args...]
-    local out="results_hw3/$1"
-    shift
-    mkdir -p "${out}"
-    echo "=== eval: $* -> ${out} ==="
-    python eval_hw3.py \
-        --model_dir "${MODEL_DIR}" \
-        --data_dir data/val \
-        --out "${out}" \
-        "$@" 2>&1 | tee "${out}/eval.log"
-}
-
 echo "=== 5. Baselines ==="
 PYTHONPATH="${HW2_DIR}" run_eval baseline_hw2_val --agent hw2_agent:MyAgent
 run_eval baseline_keyword_val --agent agent_base:KeywordRetrievalAgent
