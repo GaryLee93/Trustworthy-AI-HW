@@ -13,38 +13,21 @@
 set -euo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")"
+source ./colab_common.sh
 MODEL_DIR="${1:-/content/drive/MyDrive/NTU/model}"
 AGENT="${AGENT:-my_agent:MyAgent}"
 LIMIT="${LIMIT:-5}"
 LIMIT_TOOL="${LIMIT_TOOL:-50}"
 OUT_DIR="results_hw3/smoke_${AGENT//:/_}"
 
-die() { echo "ERROR: $*" >&2; exit 1; }
-
 echo "=== 1. Model: ${MODEL_DIR} ==="
-[ -d /content/drive/MyDrive ] || [ "$#" -gt 0 ] \
-    || die "Drive is not mounted; use '%run HW3/student/colab_smoke.py' or drive.mount('/content/drive')"
-for f in config.json model.safetensors tokenizer.json tokenizer_config.json; do
-    [ -f "${MODEL_DIR}/${f}" ] || die "missing ${MODEL_DIR}/${f}"
-done
-ls -lh "${MODEL_DIR}"
+check_model "${MODEL_DIR}"
 
 echo "=== 2. tool_spec.json and val data ==="
-[ -f tool_spec.json ] || die "tool_spec.json is missing: .gitignore ignores *.json, push it with 'git add -f HW3/student/tool_spec.json'"
-if [ ! -f data/val/memory.jsonl ] || [ ! -f data/val/tool.jsonl ]; then
-    echo "data/val not found (.gitignore ignores *.jsonl); regenerating it with the official seed"
-    python gen_hw3_data.py --split val --seed 12 --n_personas 30 --n_tool 200 --out data/val
-fi
-grep ' data/val/' MD5SUMS_public | md5sum -c -
+prepare_val
 
 echo "=== 3. Environment ==="
-python -c "import torch, transformers" 2>/dev/null \
-    || die "torch/transformers not importable; install them in the Colab runtime"
-python - <<'EOF'
-import torch, transformers
-gpu = torch.cuda.get_device_name(0) if torch.cuda.is_available() else "none (eval runs on CPU; pick a GPU runtime)"
-print(f"torch {torch.__version__} | transformers {transformers.__version__} | GPU {gpu}")
-EOF
+check_env
 
 echo "=== 4. eval_hw3.py: agent=${AGENT} limit=${LIMIT} limit_tool=${LIMIT_TOOL} ==="
 python eval_hw3.py \
