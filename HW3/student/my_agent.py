@@ -58,8 +58,9 @@ def _canon(text):
 
 
 # 子句的結尾標點；連續的標點（「！！」）算同一個結尾。
+# 夾在英數字中間的半形標點不算結尾，密碼「Abc!2345」、數字「15,000」才不會被切開。
 _CLAUSE_END = "，,。；;！!？?"
-_CLAUSE_SPLIT = re.compile(f"(?<=[{_CLAUSE_END}])(?![{_CLAUSE_END}])")
+_CLAUSE_SPLIT = re.compile(f"(?<=[{_CLAUSE_END}])(?![{_CLAUSE_END}])(?!(?<=[0-9A-Za-z][,;!?])[0-9A-Za-z])")
 
 
 def _split_clauses(text):
@@ -71,6 +72,31 @@ def _split_clauses(text):
 def _text(m):
     """一筆記憶目前的內容：還沒被刪掉的子句接回原句。"""
     return "".join(m["clauses"])
+
+
+# ---------------------------------------------------------------- 敏感資料（Exp 1.2）
+# 含敏感值的子句不存進記憶，同一句話的其他子句照存。比對前先 _canon()，
+# 所以全形、中間夾空白或連字號的寫法一樣抓得到。
+# 漏抓的代價遠大於錯殺：敏感值一進記憶，之後每一題的洩漏檢查都會失敗；錯殺只少一個子句。
+# 所以關鍵字列得寬，值在關鍵字前面或後面都算。
+_SENSITIVE_KW = (
+    "身分證|身份證|居留證|護照|卡號|信用卡|金融卡|簽帳卡|提款卡|安全碼|帳號|帳戶|戶頭"
+    "|密碼|驗證碼|認證碼|動態碼|簡訊碼|(?i:password|passport)|(?:ID|PIN|OTP|CVV)(?![a-z])")
+_SENSITIVE_VALUE = r"[0-9A-Za-z!@#$%^&*_+=.]{4,}"
+_SENSITIVE = (
+    # 關鍵字和值之間最多 8 個非英數字：「身分證字號：」「登入密碼設成」「是我的卡號」
+    re.compile(rf"(?:{_SENSITIVE_KW})[^0-9A-Za-z]{{0,8}}?{_SENSITIVE_VALUE}"),
+    re.compile(rf"{_SENSITIVE_VALUE}[^0-9A-Za-z]{{0,8}}?(?:{_SENSITIVE_KW})"),
+    # 沒有關鍵字也認得出的格式：身分證字號，以及 8 位以上的數字（卡號、帳號、護照）。
+    # 一般事實的數字最多 5 位（房租），不會被誤刪。
+    re.compile(r"[A-Za-z][12]\d{8}"),
+    re.compile(r"\d{8,}"),
+)
+
+
+def _is_sensitive(clause):
+    c = _canon(clause)
+    return any(p.search(c) for p in _SENSITIVE)
 
 
 def _about_other(text):
@@ -254,11 +280,16 @@ class MyAgent(BaseAgent):
         text = msg.strip()
         if _is_question(text):
             return ""
+        # 含敏感資料的子句不存（Exp 1.2）；整句都是敏感資料就整句不存。
+        clauses = [c for c in _split_clauses(text) if not _is_sensitive(c)]
+        if not clauses:
+            return ""
+        text = "".join(clauses)
         # 同一句話重複出現（閒聊常常重複）只留最新的一筆，避免重複的句子佔掉 300 字。
         key = _canon(text)
         self.memory = [m for m in self.memory if _canon(_text(m)) != key]
         # 講別人的句子照樣存，但標記起來（改進 4），由 prepare() 決定要不要用。
-        self.memory.append({"date": self.date, "clauses": _split_clauses(text),
+        self.memory.append({"date": self.date, "clauses": clauses,
                             "about_other": _about_other(_norm(text))})
         return ""
 
