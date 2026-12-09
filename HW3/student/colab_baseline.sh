@@ -17,7 +17,7 @@ cd "$(dirname "${BASH_SOURCE[0]}")"
 source ./colab_common.sh
 MODEL_DIR="${1:-/content/drive/MyDrive/NTU/model}"
 HW2_REF="${HW2_REF:-e9e15e4}"
-SAVE_DIR="${SAVE_DIR-/content/drive/MyDrive/NTU/results_hw3}"
+SAVE_DIR="${SAVE_DIR-/content/drive/MyDrive/NTU/Trustworthy-AI/results_hw3}"
 
 echo "=== 1. Model: ${MODEL_DIR} ==="
 check_model "${MODEL_DIR}"
