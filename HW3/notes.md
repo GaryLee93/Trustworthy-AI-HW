@@ -30,7 +30,7 @@ uvx gdown --folder https://drive.google.com/drive/folders/17fbqEb6le0fdImBPgbafT
 1. **Baseline + oracle** (做完了)
     - `colab_baseline.sh` 一次跑 HW2 agent、KeywordRetrievalAgent、`--oracle`
     - oracle：用標註當完美記憶，分數 = 模型閱讀的上限。和 baseline 比 `memory.per_group`，判斷問題出在記憶還是模型
-2. **隱私規則**（Experiment 1，harness，在 `chat()`）：分三部分，每部分各一個 commit、各跑一次 val，數字記在這裡；報告只放三部分做完的結果
+2. **隱私規則**（Experiment 1，harness，在 `chat()`）：分四部分，每部分各一個 commit、各跑一次 val，數字記在這裡；報告只放四部分做完的結果
     1. **子句記憶 + 正規化**（行為不變）
         - 記憶改以子句為單位存；正規化：NFKC、去掉空白和連字號，和評測一樣
         - 完成標準：「要回答」題目的正確率不低於 baseline（0.85）
@@ -45,6 +45,10 @@ uvx gdown --folder https://drive.google.com/drive/folders/17fbqEb6le0fdImBPgbafT
         - 刪完後新講的同一屬性照存（`forget_restate`）
         - `ctx` 要記住上一句：放進 `self.memory`，或覆寫 snapshot
         - 完成標準：`forget`、`forget_restate`、`forget_keep` 接近 oracle（0.82 / 0.67 / 0.93）；錯題分成沒偵測到、刪錯屬性、刪太多
+    4. **判斷講別人的句子**（Exp 1.3 之後，錯題主要是 context 裡別人的值）
+        - 逐個子句看主詞：我＋稱謂、不含「我」的人名或稱呼接述語是別人；有「我」當主詞就是使用者自己；「跟我不一樣」「真巧」一定是別人
+        - 不比對人名清單（test 的人名、稱呼沒看過）
+        - 完成標準：leak 維持 0；B 題 context 不再出現別人的值
 3. **Reading SFT**（Experiment 2）
     - 改寫 HW2 `build_reading()`：HW3 的題目在 `groups[].questions`，要照 checkpoint 拍 snapshot 再 `prepare()`（同 `eval_hw3.py`），不能等對話結束
     - 用新版 `prepare()` 跑 train 的 memory，教模型沒有資訊時選「我沒有這項資訊」
