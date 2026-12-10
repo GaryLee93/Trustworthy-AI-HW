@@ -2,7 +2,7 @@
 
 ### 把遠端的結果同步到本地
 ```
-uvx gdown --folder https://drive.google.com/drive/folders/17fbqEb6le0fdImBPgbafTtJzNWEujuGb?usp=drive_link -O ./data --continue
+uvx gdown --folder https://drive.google.com/drive/folders/17fbqEb6le0fdImBPgbafTtJzNWEujuGb?usp=drive_link -O ./result --continue
 ```
 
 ## 疑問

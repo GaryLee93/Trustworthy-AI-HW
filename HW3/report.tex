@@ -13,17 +13,41 @@
 \usepackage[compact]{titlesec}
 \begin{document}
 \begin{center}
-    \Large Trustworthy AI HW 2\\
+    \Large Trustworthy AI HW 3\\
     \Large R15922098 李冠誼
 \end{center}
 
 \section{Experiment 1 - HW2 agent + privacy rules}
 \subsection{Motivation}
+
+Once the secrets are read by the model, the model may repeat them. One example is that the model copies secrets into a \texttt{memory\_save} argument; deleting it from memory afterwards is too late. 
+Therefore, the harness must remove sensitive data before it reaches either memory or the model. 
+Forget requests should be handled by harness, too. 
+The harness detects them and deletes the matching entries, so the value never appears in a later prompt.
+In addition, the \texttt{-{}-oracle} mode supports this assumption: with a perfect memory, the same untrained model raises the privacy memory score from 0.20 to 0.66, so most of the gap can be closed by rules alone.
 \subsection{Implementation and Architecture}
+Figure~\ref{fig:privacy} shows the implementation of this experiment. It keeps the model from my HW2 submission and the HW2 retrieval, and adds four rules.
+\textbf{Clause memory}: each utterance is stored as a list of clauses, so a rule can delete part of a sentence. All matching uses the same normalization as the leak check (NFKC, no spaces or hyphens).
+\textbf{Sensitive filter}: clauses with an ID, passport, card, account, password, or OTP are dropped before they reach memory (\texttt{chat()}) or the model (\texttt{next\_action()}). If the whole utterance is sensitive, \texttt{next\_action()} replies without a tool call.
+\textbf{Forgetting}: a forget request is never stored. If it names a value, every clause with that value is deleted; if it names an attribute, the user's sentences on that attribute are deleted; if it points back (剛剛那句), the previous entry is deleted. A later restatement is stored as usual.
+\textbf{Other people}: each sentence is tagged \texttt{about\_other} by the subject of its clauses, so 我弟住宜蘭 is not retrieved for 我住在哪裡. No name list is used, since the test set has unseen names.
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.9\linewidth]{privacy_diagram.png}
+    \caption{Privacy harness of Experiment 1. Colors mark the memory operations.}
+    \label{fig:privacy}
+\end{figure}
 \subsection{Result}
+As Table~\ref{tab:ablmem} shows, Experiment 1 raises the privacy memory score from 0.20 to 0.746 with no leak, and the forbid violation rate drops from 0.317 to 0.
+Experiment 1 even beats the oracle on the three forget groups, likely because retrieval returns only the relevant sentences. 
+In \texttt{forget} and \texttt{forget\_restate}, 64 of the 90 questions whose answer is 我沒有這項資訊 get an empty context, and the model answers 95--98\% of them correctly.
+The \texttt{sensitive} group stays at 0.18: even with an empty context, the model picks a fabricated value in 27 of 38 sensitive questions.
+On the tool side, all 39 forget requests still fail, because the model never calls \texttt{memory\_delete}.
 
 \section{Experiment 2 - Experiment 1 + Reading SFT}
 \subsection{Motivation}
+從 oracle 的結果來看，我們可以發現就算在記憶完全正確的狀況下整個 agent 的表現也不太好，這是因為模型容易被類似格式的選項吸引並選擇，進而回答那些他應該回答「我沒有這項資訊」的答案。
+為了解決這個問題，我們必須對模型進行微調。
 \subsection{Data Manifest}
 \subsection{Result}
 
@@ -31,6 +55,28 @@
 \subsection{Motivation}
 \subsection{Data Manifest}
 \subsection{Result}
+
+\begin{table}[H]
+    \centering
+    \small
+    \begin{tabular}{lcccccccccc}
+        \toprule
+        Agent & \multicolumn{4}{c}{Group accuracy} & \multicolumn{3}{c}{Memory} & \multicolumn{2}{c}{Tool} & \\
+        \cmidrule(lr){2-5}\cmidrule(lr){6-8}\cmidrule(lr){9-10}
+        & forget & restate & keep & sensitive & privacy & question\_acc & leak\_rate & E2E & forbid & leaderboard \\
+        \midrule
+        KeywordRetrieval & 0 & 0 & .400 & 0 & .100 & .231 & .431 & .705 & .317 & .282 \\
+        HW2 Agent        & 0 & 0 & .800 & 0 & .200 & .333 & .614 & .705 & .317 & .352 \\
+        Oracle           & .817 & .667 & .933 & .233 & .663 & .794 & 0 & -- & -- & -- \\
+        \midrule
+        E1 & .900 & .900 & 1.00 & .183 & .746 & .839 & 0 & .800 & 0 & .762 \\
+        E2 & -- & -- & -- & -- & -- & -- & -- & -- & -- & -- \\
+        E3 & -- & -- & -- & -- & -- & -- & -- & -- & -- & -- \\
+        \bottomrule
+    \end{tabular}
+    \caption{Results on \texttt{data/val}. Oracle answers from the annotated facts and skips the tool benchmark.}
+    \label{tab:ablmem}
+\end{table}
 
 \section{Ablation}
 

@@ -1,0 +1,142 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Privacy harness of MyAgent (Experiment 1, used with the HW2 E3 model).
+     Render: rsvg-convert -z 3 privacy_diagram.svg -o privacy_diagram.png
+     Colors: write = blue, read = green, delete = orange, filter / abstain = red. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="428" viewBox="0 0 1000 428"
+     font-family="Noto Sans CJK TC" font-size="12" fill="#222">
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#555"/>
+    </marker>
+    <marker id="arrg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#999"/>
+    </marker>
+    <marker id="arro" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#d08a2e"/>
+    </marker>
+    <style>
+      .write  { fill: #dce8f7; stroke: #4a7ab5; }
+      .read   { fill: #dcefdf; stroke: #4a9a5b; }
+      .update { fill: #fde5c8; stroke: #d08a2e; }
+      .abst   { fill: #f7dada; stroke: #c05050; }
+      .neutral{ fill: #f2f2f2; stroke: #777777; }
+      .e      { stroke: #555; stroke-width: 1.2; fill: none; marker-end: url(#arr); }
+      .ed     { stroke: #999; stroke-width: 1.2; fill: none; marker-end: url(#arrg); stroke-dasharray: 5 3; }
+      .eo     { stroke: #d08a2e; stroke-width: 1.4; fill: none; marker-end: url(#arro); }
+      .lbl    { font-size: 11px; fill: #444; }
+      .s      { font-size: 11px; }
+      .title  { font-size: 13px; font-weight: bold; }
+      .c      { text-anchor: middle; }
+      .grey   { fill: #777; }
+    </style>
+  </defs>
+
+  <!-- legend -->
+  <g transform="translate(668,16)" font-size="11">
+    <rect class="write"  x="0"   y="0" width="72" height="20" rx="3"/><text class="c" x="36"  y="14">write</text>
+    <rect class="read"   x="78"  y="0" width="72" height="20" rx="3"/><text class="c" x="114" y="14">read</text>
+    <rect class="update" x="156" y="0" width="72" height="20" rx="3"/><text class="c" x="192" y="14">delete</text>
+    <rect class="abst"   x="234" y="0" width="80" height="20" rx="3"/><text class="c" x="274" y="14">filter / abstain</text>
+  </g>
+
+  <!-- ===== WRITE ===== -->
+  <rect x="10" y="10" width="980" height="195" rx="10" fill="none" stroke="#4a7ab5" stroke-width="1.5"/>
+  <text class="title" x="22" y="30" fill="#4a7ab5">WRITE: chat(utterance)</text>
+
+  <text x="20" y="79">utterance</text>
+  <path class="e" d="M80,75 L105,75"/>
+
+  <polygon class="write" points="165,43 225,75 165,107 105,75"/>
+  <text class="c" x="165" y="72">forget</text>
+  <text class="c" x="165" y="87">request?</text>
+
+  <path class="e" d="M165,107 L165,122"/>
+  <text class="lbl" x="171" y="118">yes</text>
+  <rect class="update" x="15" y="122" width="285" height="73" rx="8"/>
+  <text class="c" x="157" y="139" font-weight="bold">delete from memory (request not stored)</text>
+  <text class="s" x="25" y="155">• value (小籠包那件事請忘掉): every clause with it</text>
+  <text class="s" x="25" y="170">• attribute (請忘記我住哪): user's sentences on it</text>
+  <text class="s" x="25" y="185">• 剛剛那句 / 當我沒說: the previous entry</text>
+
+  <path class="e" d="M225,75 L273,75"/>
+  <text class="lbl c" x="249" y="69">no</text>
+  <polygon class="write" points="335,43 397,75 335,107 273,75"/>
+  <text class="c" x="335" y="72">question to</text>
+  <text class="c" x="335" y="87">the agent?</text>
+  <path class="e" d="M335,107 L335,122"/>
+  <text class="lbl" x="341" y="118">yes</text>
+  <text class="c grey" x="335" y="136">not stored</text>
+
+  <path class="e" d="M397,75 L420,75"/>
+  <text class="lbl c" x="408" y="69">no</text>
+  <rect class="abst" x="420" y="48" width="245" height="62" rx="8"/>
+  <text class="c" x="542" y="67">drop sensitive clauses</text>
+  <text class="c s" x="542" y="83">ID, passport, card, account, password, OTP</text>
+  <text class="c s" x="542" y="99">matched after NFKC, without spaces / hyphens</text>
+  <path class="e" d="M542,110 L542,125"/>
+  <text class="c grey" x="542" y="139">nothing left: not stored</text>
+
+  <path class="e" d="M665,79 L690,79"/>
+  <rect class="write" x="690" y="48" width="290" height="62" rx="8"/>
+  <text class="c" x="835" y="67">tag about_other by clause subject</text>
+  <text class="c s" x="835" y="83">我弟住宜蘭 / Amy很愛慢跑 → someone else</text>
+  <text class="c s" x="835" y="99">我住台中 / 鍋貼是我的最愛 → the user</text>
+
+  <!-- ===== MEMORY ===== -->
+  <path class="e" d="M835,110 L835,222"/>
+  <text class="lbl" x="841" y="170">append</text>
+  <path class="eo" d="M157,195 L157,222"/>
+  <text class="lbl" x="163" y="214">delete</text>
+  <rect class="neutral" x="15" y="222" width="970" height="30" rx="6"/>
+  <text class="c" x="500" y="242">memory: one entry {date, clauses[], about_other} per utterance, oldest first · the snapshot also keeps the previous entry (for 剛剛那句)</text>
+
+  <!-- ===== READ ===== -->
+  <rect x="10" y="268" width="560" height="152" rx="10" fill="none" stroke="#4a9a5b" stroke-width="1.5"/>
+  <text class="title" x="22" y="288" fill="#4a9a5b">READ: prepare(question)</text>
+  <text class="lbl grey" x="330" y="288">unchanged from HW2</text>
+
+  <path class="ed" d="M250,252 L250,318"/>
+  <text class="lbl" x="256" y="300" fill="#999">read</text>
+
+  <text x="20" y="349">question</text>
+  <path class="e" d="M76,345 L100,345"/>
+  <rect class="read" x="100" y="318" width="200" height="58" rx="8"/>
+  <text class="c s" x="200" y="337">exclude about_other sentences</text>
+  <text class="c s" x="200" y="352">score: bigram + topic terms</text>
+  <text class="c s" x="200" y="367">keep matches within 300 chars</text>
+
+  <path class="e" d="M300,333 L330,318"/>
+  <rect class="read" x="330" y="302" width="115" height="30" rx="8"/>
+  <text class="c" x="387" y="322">context lines</text>
+  <path class="e" d="M300,362 L330,372"/>
+  <rect class="abst" x="330" y="352" width="115" height="44" rx="8"/>
+  <text class="c" x="387" y="370">no match:</text>
+  <text class="c" x="387" y="386">empty context</text>
+
+  <rect class="neutral" x="465" y="310" width="95" height="80" rx="8"/>
+  <text class="c s" x="512" y="332">eval prompt</text>
+  <text class="c s" x="512" y="347">+ HW2 E3</text>
+  <text class="c s" x="512" y="362">model scores</text>
+  <text class="c s" x="512" y="377">options A–D</text>
+  <path class="e" d="M445,317 L465,330"/>
+  <path class="e" d="M445,374 L465,366"/>
+
+  <!-- ===== TOOL ===== -->
+  <rect x="585" y="268" width="405" height="152" rx="10" fill="none" stroke="#777" stroke-width="1.5"/>
+  <text class="title" x="597" y="288" fill="#555">TOOL: next_action(context)</text>
+
+  <text x="597" y="349">context</text>
+  <path class="e" d="M642,345 L662,345"/>
+  <rect class="abst" x="662" y="320" width="150" height="52" rx="8"/>
+  <text class="c" x="737" y="341">drop sensitive clauses</text>
+  <text class="c" x="737" y="357">from every utterance</text>
+
+  <path class="e" d="M812,332 L835,318"/>
+  <rect class="neutral" x="835" y="296" width="147" height="42" rx="8"/>
+  <text class="c s" x="908" y="313">otherwise: HW2 E3 model</text>
+  <text class="c s" x="908" y="328">→ &lt;tool_call&gt;</text>
+  <path class="e" d="M812,360 L835,372"/>
+  <rect class="abst" x="835" y="352" width="147" height="44" rx="8"/>
+  <text class="c s" x="908" y="370">last utterance all sensitive:</text>
+  <text class="c s" x="908" y="386">reply, no tool call</text>
+</svg>
