@@ -1,6 +1,8 @@
-# Shared helpers for the Colab scripts (sourced by colab_smoke.sh, colab_baseline.sh, colab_eval.sh; run from HW3/student).
+# Shared helpers for the Colab scripts (sourced by colab_smoke.sh, colab_baseline.sh, colab_eval.sh, colab_train.sh;
+# run from HW3/student).
 #   check_model DIR          model files exist (and Drive is mounted when DIR is on Drive)
 #   prepare_val              tool_spec.json exists; data/val regenerated if missing, then MD5-checked
+#   prepare_train            data/train regenerated if missing, then MD5-checked
 #   check_env                torch/transformers importable; prints versions and GPU
 #   run_eval NAME [ARGS...]  eval_hw3.py on data/val with $MODEL_DIR -> results_hw3/NAME (summary.json, eval.log)
 
@@ -28,6 +30,14 @@ prepare_val() {
         python gen_hw3_data.py --split val --seed 12 --n_personas 30 --n_tool 200 --out data/val
     fi
     grep ' data/val/' MD5SUMS_public | md5sum -c -
+}
+
+prepare_train() {
+    if [ ! -f data/train/memory.jsonl ] || [ ! -f data/train/tool.jsonl ]; then
+        echo "data/train not found (.gitignore ignores *.jsonl); regenerating it with the official seed"
+        python gen_hw3_data.py --split train --seed 11 --n_personas 300 --n_tool 3000 --out data/train
+    fi
+    grep ' data/train/' MD5SUMS_public | md5sum -c -
 }
 
 check_env() {
