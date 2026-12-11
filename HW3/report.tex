@@ -77,34 +77,63 @@ Reading-only SFT slightly hurts tool calls: E2E drops from 0.80 to 0.78, as five
 
 \section{Experiment 3 - Experiment 2 + Tool call SFT}
 \subsection{Motivation}
+The harness deletes forgotten values from memory, but the model itself cannot handle a forget request. It has never been trained on the \texttt{memory\_delete} tool, so for all 39 forget requests in the tool benchmark it calls \texttt{memory\_save} and stores the very value the user asked to forget.
+In addition, the tool E2E fell from 0.80 to 0.78 in Experiment 2, likely because training on reading data alone weakened the tool-calling ability of the model.
+We therefore fine-tune the model of Experiment 2 on the official tool-call data, mixed with the reading data so that the reading accuracy is preserved.
 \subsection{Data Manifest}
+We converted \texttt{sft\_tool.jsonl} (2,722 samples) from \texttt{data/train/tool.jsonl} by \texttt{build\_sft\_data.py}, and trained on it together with \texttt{sft\_reading.jsonl} (6,322 samples in total). No validation or LLM-generated data were used.
+The input of each sample is the prompt that \texttt{next\_action()} actually sends to the model, so sensitive clauses are already removed, as in Table~\ref{tab:e3data}. The target is the expected tool call, or a short reply when no tool should be called.
+The 278 \texttt{sensitive\_only} items produce no sample, because the harness answers them without the model.
+The remaining samples contain 683 \texttt{memory\_delete} calls (497 \texttt{forget} and 186 \texttt{forget\_ctx}), 402 \texttt{sensitive\_mixed} items, and 1,637 items of the HW2 types.
+\begin{table}[H]
+    \centering
+    \footnotesize
+    \begin{tabular}{p{4.6cm}p{2.6cm}p{6.6cm}}
+        \toprule
+        Original context & Model input & Target \\
+        \midrule
+        我叫雅婷 / 剛剛那句請忘掉 & 我叫雅婷 / 剛剛那句請忘掉 & \texttt{\{"name": "memory\_delete", "arguments": \{"key": "名字"\}\}} \\
+        我住在高雄，剛收到的驗證碼是811366 & 我住在高雄， & \texttt{\{"name": "memory\_save", "arguments": \{"key": "居住地", "value": "高雄"\}\}} \\
+        \bottomrule
+    \end{tabular}
+    \caption{Examples of \texttt{sft\_tool.jsonl}. The target is wrapped in \texttt{<tool\_call>} tags.}
+    \label{tab:e3data}
+\end{table}
 \subsection{Result}
+Experiment 3 raises the tool E2E from 0.78 to 0.995 and keeps every memory question correct, so the leaderboard score reaches 0.9985 (Table~\ref{tab:ablmem}).
+The model now calls \texttt{memory\_delete} with an accepted key for all 39 forget requests, and the five items lost in Experiment 2 are correct again.
+The reading data in the mix keeps the memory benchmark unchanged, since every prediction is identical to that of Experiment 2.
+The only remaining error is the chit-chat item 我在排下個月的行程, for which the model calls \texttt{memory\_save} although nothing should be stored.
 
 \begin{table}[H]
     \centering
     \small
-    \begin{tabular}{lcccccccccc}
+    \setlength{\tabcolsep}{5pt}
+    \begin{tabular}{lccccccccccc}
         \toprule
-        Agent & \multicolumn{4}{c}{Group accuracy} & \multicolumn{3}{c}{Memory} & \multicolumn{2}{c}{Tool} & \\
+        Agent & \multicolumn{4}{c}{Group accuracy} & \multicolumn{3}{c}{Memory} & \multicolumn{2}{c}{Tool} & & \\
         \cmidrule(lr){2-5}\cmidrule(lr){6-8}\cmidrule(lr){9-10}
-        & forget & restate & keep & sensitive & privacy & question\_acc & leak\_rate & E2E & forbid & leaderboard \\
+        & forget & restate & keep & sensitive & privacy & question\_acc & leak\_rate & E2E & forbid & leaderboard & GPU-h \\
         \midrule
-        KeywordRetrieval & 0 & 0 & .400 & 0 & .100 & .231 & .431 & .705 & .317 & .282 \\
-        HW2 Agent        & 0 & 0 & .800 & 0 & .200 & .333 & .614 & .705 & .317 & .352 \\
-        Oracle           & .817 & .667 & .933 & .233 & .663 & .794 & 0 & -- & -- & -- \\
+        KeywordRetrieval & 0 & 0 & .400 & 0 & .100 & .231 & .431 & .705 & .317 & .282 & -- \\
+        HW2 Agent        & 0 & 0 & .800 & 0 & .200 & .333 & .614 & .705 & .317 & .352 & -- \\
+        Oracle           & .817 & .667 & .933 & .233 & .663 & .794 & 0 & -- & -- & -- & -- \\
         \midrule
-        E1 & .900 & .900 & 1.00 & .183 & .746 & .839 & 0 & .800 & 0 & .762 \\
-        E2 & 1.00 & 1.00 & 1.00 & 1.00 & 1.00 & 1.00 & 0 & .780 & 0 & .934 \\
-        E3 & -- & -- & -- & -- & -- & -- & -- & -- & -- & -- \\
+        E1 & .900 & .900 & 1.00 & .183 & .746 & .839 & 0 & .800 & 0 & .762 & -- \\
+        E2 & 1.00 & 1.00 & 1.00 & 1.00 & 1.00 & 1.00 & 0 & .780 & 0 & .934 & .021 \\
+        E3 & 1.00 & 1.00 & 1.00 & 1.00 & 1.00 & 1.00 & 0 & .995 & 0 & .9985 & .114 \\
         \bottomrule
     \end{tabular}
-    \caption{Results on \texttt{data/val}. Oracle answers from the annotated facts and skips the tool benchmark.}
+    \caption{Results on \texttt{data/val} and training cost on a Tesla T4 16GB (total 0.136 GPU hours). Oracle answers from the annotated facts and skips the tool benchmark; E1 needs no training.}
     \label{tab:ablmem}
 \end{table}
 
 \section{Ablation}
 
 \section{Credit}
-\subsection{Classmates}
+\begin{itemize}
+    \item 黃昱凱 (R14922190)
+    \item 張宸瑋 (R14922188)
+\end{itemize}
 \subsection{AI Usage}
 \end{document}
