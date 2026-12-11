@@ -52,11 +52,12 @@ uvx gdown --folder https://drive.google.com/drive/folders/17fbqEb6le0fdImBPgbafT
 3. **Reading SFT**（Experiment 2）
     - 改寫 HW2 `build_reading()`：HW3 的題目在 `groups[].questions`，要照 checkpoint 拍 snapshot 再 `prepare()`（同 `eval_hw3.py`），不能等對話結束
     - 用新版 `prepare()` 跑 train 的 memory，教模型沒有資訊時選「我沒有這項資訊」
-4. **Tool-call SFT + guard**（Experiment 3）
-    - 官方 `data/train/tool.jsonl` 直接用 `build_sft_data.py` 轉成 SFT 格式，tool 部分不用改；要在 `HW3/student` 執行，才會讀到含 `memory_delete` 的 `tool_spec.json`
-    - HW3 的 `tool.jsonl` 已經包含 `hw2_*` 類型，不用另外混 HW2 資料
-    - guard：`next_action()` 輸出的參數含敏感值就拿掉，或改成不呼叫
-    - 完成標準：Tool End-to-End 上升，`forbid_violation_rate` = 0
+4. **Tool-call SFT**（Experiment 3）
+    - 從 Exp 2 模型繼續訓練，資料是 `sft_mix.jsonl`（tool 2722 筆 + reading 3600 筆），reading 資料用來保住閱讀能力
+    - `sft_tool.jsonl` 由 `build_sft_data.py` 從官方 `data/train/tool.jsonl` 轉換；`sensitive_only` 278 筆不呼叫模型，不產生資料
+    - 不需要輸出端 guard：Exp 1.2 已在輸入端刪掉敏感子句，模型看不到秘密，`forbid_violation_rate` 已是 0
+    - 五個工具的 tool spec 讓 prompt 變成約 800–900 tokens，`max_seq_len` 改成 1024
+    - 完成標準：`forget`、`forget_ctx` 39 題答對，Exp 2 退步的 5 題修回來，memory 維持 1.00
 5. **把模型接進 `chat()`**（ablation 需要）
     - `chat()` 呼叫 `next_action([上一句, 這句])`，用 `parse_call` 解析，照 `memory_save` / `memory_delete` 修改記憶
     - 三種設定只差在誰做判斷：rules only / model only / both

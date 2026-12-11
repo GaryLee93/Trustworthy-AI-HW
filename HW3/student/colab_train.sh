@@ -1,15 +1,19 @@
 #!/usr/bin/env bash
 # Fine-tune a model with SFT, then evaluate it on the full validation set (Google Colab).
-# Experiment 2 (default): reading SFT on top of the HW2 E3 model.
 #
 # Mount Drive in a notebook cell first (drive.mount() cannot run from bash), then:
 #   bash HW3/student/colab_train.sh NAME [BASE_MODEL_DIR]
+# Experiment 2 (reading SFT on the HW2 E3 model):
+#   bash HW3/student/colab_train.sh exp2_reading
+# Experiment 3 (tool + reading SFT on the Experiment 2 model; reading data keeps reading accuracy):
+#   DATA=sft_data/sft_mix.jsonl bash HW3/student/colab_train.sh exp3_tool \
+#       /content/drive/MyDrive/NTU/Trustworthy-AI/models/exp2_reading
 #
 # 1. data/train and data/val are regenerated if missing and MD5-checked.
 # 2. build_sft_data.py turns data/train into sft_data/ (prompts come from MyAgent, as in eval_hw3.py).
 # 3. train_sft.py fine-tunes BASE_MODEL_DIR (default $DRIVE_ROOT/model, the HW2 E3 model) on DATA
 #    and writes the model to /content/models/NAME (bfloat16 autocast on Ampere or newer, float16 otherwise).
-# 4. eval_hw3.py on data/val -> results_hw3/NAME, with train.log, sft_data.md5 and commit.txt.
+# 4. eval_hw3.py on data/val -> results_hw3/NAME, with env.log (versions, GPU), train.log, sft_data.md5, commit.txt.
 # 5. The model is copied to MODEL_SAVE/NAME and results_hw3/NAME to SAVE_DIR/NAME.
 # Environment variables:
 #   DATA        SFT files to train on, space-separated (default sft_data/sft_reading.jsonl)
@@ -41,20 +45,22 @@ prepare_val
 prepare_train
 
 echo "=== 3. Environment ==="
-check_env
+mkdir -p "${OUT}"
+check_env | tee "${OUT}/env.log"
 DTYPE=$(python -c "import torch; print('bfloat16' if torch.cuda.is_available() and torch.cuda.get_device_capability()[0] >= 8 else 'float16')")
-echo "mixed precision: ${DTYPE}"
+echo "mixed precision: ${DTYPE}" | tee -a "${OUT}/env.log"
 # train_sft.py imports the trainer utilities of the minimind submodule (pinned in the repo)
 git -C "$(git rev-parse --show-toplevel)" submodule update --init minimind
 
 echo "=== 4. SFT data ==="
-mkdir -p "${OUT}"
 python build_sft_data.py --data_dir data/train --out_dir sft_data
 md5sum sft_data/*.jsonl | tee "${OUT}/sft_data.md5"
 
 echo "=== 5. SFT: ${DATA} -> ${MODEL_DIR} ==="
 start=${SECONDS}
 # shellcheck disable=SC2086  # DATA may list several files
+# max_seq_len 1024: with the five-tool spec, tool samples are about 800-900 tokens (reading samples stay under 330);
+# train_sft.py raises an error instead of truncating, and pads each batch only to its own longest sample.
 python train_sft.py \
     --model_dir "${BASE_MODEL}" \
     --data_path ${DATA} \
@@ -63,7 +69,7 @@ python train_sft.py \
     --batch_size "${BATCH_SIZE}" \
     --learning_rate "${LR}" \
     --dtype "${DTYPE}" \
-    --max_seq_len 768 \
+    --max_seq_len 1024 \
     --num_workers 2 \
     --log_interval 50 \
     --save_interval 100000 \
