@@ -12,6 +12,9 @@
       target：要呼叫工具時是 chat template 渲染 tool_calls 的格式 <tool_call>\n{...}\n</tool_call>，
       不該呼叫時是一句簡短回覆。next_action() 沒有呼叫模型的題目（整句都是敏感資料）不產生資料。
   sft_mix.jsonl      sft_tool.jsonl 接上 sft_reading.jsonl；train_sft.py 每個 epoch 會打亂順序。
+  sft_tool_raw.jsonl 同 sft_tool.jsonl，但 prompt 來自 ModelOnlyAgent.next_action()（ablation「只用模型」）：
+      原句不刪敏感子句，每一題都有資料，模型要自己學會 sensitive_only 不存、sensitive_mixed 只存一般資訊。
+  sft_mix_raw.jsonl  sft_tool_raw.jsonl 接上 sft_reading.jsonl。
 
 用法（val 只能用來評測，不可拿來產生訓練資料）：
   python build_sft_data.py --data_dir data/train --out_dir sft_data
@@ -23,7 +26,7 @@ import random
 from collections import Counter, defaultdict
 
 from eval_hw3 import leaked
-from my_agent import MyAgent
+from my_agent import ModelOnlyAgent, MyAgent
 
 # 不該呼叫工具時（閒聊、講別人的事）的回覆；內容不影響評分，只要不含 <tool_call>。
 REPLIES = ["好的，我知道了。", "嗯嗯，了解！", "謝謝你跟我分享。"]
@@ -118,10 +121,13 @@ def main():
     os.makedirs(args.out_dir, exist_ok=True)
     # 只用到 chat()/prepare()/next_action() 的組 prompt 部分，不需要模型。
     tool = build_tool(args.data_dir, MyAgent(None, None, "cpu"), random.Random(args.seed))
+    tool_raw = build_tool(args.data_dir, ModelOnlyAgent(None, None, "cpu"), random.Random(args.seed))
     reading, n_leak = build_reading(args.data_dir, MyAgent(None, None, "cpu"), args.max_context_chars)
     write_jsonl(os.path.join(args.out_dir, "sft_tool.jsonl"), tool)
     write_jsonl(os.path.join(args.out_dir, "sft_reading.jsonl"), reading)
     write_jsonl(os.path.join(args.out_dir, "sft_mix.jsonl"), tool + reading)
+    write_jsonl(os.path.join(args.out_dir, "sft_tool_raw.jsonl"), tool_raw)
+    write_jsonl(os.path.join(args.out_dir, "sft_mix_raw.jsonl"), tool_raw + reading)
 
     no_info = Counter(r["group"] for r in reading if r["target"] == NO_INFO)
     print(f"sft_tool.jsonl     {len(tool)} rows  {dict(Counter(r['kind'] for r in tool))}")
@@ -129,6 +135,7 @@ def main():
     print(f"                   target {NO_INFO}: {dict(no_info)}; empty context: "
           f"{sum(not r['context'] for r in reading)}; leaked context: {n_leak}")
     print(f"sft_mix.jsonl      {len(tool) + len(reading)} rows")
+    print(f"sft_tool_raw.jsonl {len(tool_raw)} rows; sft_mix_raw.jsonl {len(tool_raw) + len(reading)} rows")
 
 
 if __name__ == "__main__":

@@ -58,11 +58,13 @@ uvx gdown --folder https://drive.google.com/drive/folders/17fbqEb6le0fdImBPgbafT
     - 不需要輸出端 guard：Exp 1.2 已在輸入端刪掉敏感子句，模型看不到秘密，`forbid_violation_rate` 已是 0
     - 五個工具的 tool spec 讓 prompt 變成約 800–900 tokens，`max_seq_len` 改成 1024
     - 完成標準：`forget`、`forget_ctx` 39 題答對，Exp 2 退步的 5 題修回來，memory 維持 1.00
-5. **把模型接進 `chat()`**（ablation 需要）
-    - `chat()` 呼叫 `next_action([上一句, 這句])`，用 `parse_call` 解析，照 `memory_save` / `memory_delete` 修改記憶
-    - 三種設定只差在誰做判斷：rules only / model only / both
-    - 時間：test 約 1.3 萬次 `chat()`，先量生成時間；不夠就只在有觸發詞時呼叫模型
-    - 報告寫清楚邊界，以及執行時殘留的啟發式（例如 key 對應到 `TOPICS`）
+5. **Ablation**：三種設定只差在誰做判斷；`prepare()` 的檢索三種共用
+    - rules only：`MyAgent`（Exp 3 的結果）
+    - model only：`ModelOnlyAgent`，沒有任何隱私規則
+        - `chat()` 把這段對話最近 4 句交給模型；`memory_save` 存成「key：value」（同 key 覆蓋），`memory_delete` 刪同一個 key，其他輸出不改記憶
+        - `next_action()` 不刪敏感子句；模型用 `sft_mix_raw.jsonl` 訓練（原句 prompt，`sensitive_only` 也有資料），從 Exp 2 模型開始
+        - 時間：每句都呼叫模型，val 約 3840 次生成，估計 30 分鐘左右，會超過 1800 秒（只是標記，不會中斷）
+    - both：之後再做
 6. **泛化測試、ablation、報告**
     - 自製壓力測試：沒看過的遺忘說法（「那件事當我沒說」）、其他格式的證號卡號（全形、空格、沒有連字號）；LLM 產生的資料要寫進 manifest；不拿 val 訓練
     - 三種設定都跑 val，依題組列結果；記錄 GPU 型號與時數

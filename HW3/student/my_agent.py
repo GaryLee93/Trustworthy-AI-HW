@@ -17,6 +17,7 @@ import re
 import unicodedata
 
 from agent_base import BaseAgent
+from eval_agent import parse_call
 
 # ---------------------------------------------------------------- 他人資訊（改進 1 的計算題、改進 4 的檢索共用）
 OTHER_PEOPLE = (
@@ -494,3 +495,47 @@ class MyAgent(BaseAgent):
 
     def load_snapshot(self, snap):
         self.memory, self.last = copy.deepcopy(snap)
+
+
+class ModelOnlyAgent(MyAgent):
+    """Ablation「只用模型」：寫入記憶的判斷全部交給模型，沒有任何隱私規則。
+      chat()：把這段對話最近幾句（最後一句是這句）交給 next_action()，照模型輸出的 tool call 執行
+        memory_save(key, value)：存成「key：value」，同一個 key 只留最新的；
+        memory_delete(key)：刪掉同一個 key；
+        其他輸出（不呼叫工具、memory_search 等）不改記憶。
+      next_action()：原句直接交給模型，不刪敏感子句。
+      prepare()：沿用 MyAgent 的檢索，三種設定共用。
+    """
+    CONTEXT_TURNS = 4  # tool.jsonl 的 context 是 1–5 句，最後一句是要回應的
+
+    def reset(self):
+        super().reset()
+        self.recent = []
+
+    def new_session(self, date: str):
+        super().new_session(date)
+        self.recent = []
+
+    def chat(self, msg: str) -> str:
+        text = msg.strip()
+        self.recent = (self.recent + [text])[-self.CONTEXT_TURNS:]
+        _, ok, tool, args = parse_call(self.next_action(self.recent))
+        if not ok:
+            return ""
+        key = str(args.get("key", "")).strip()
+        value = str(args.get("value", "")).strip()
+        if tool == "memory_save" and key and value:
+            self.memory = [m for m in self.memory if m["key"] != key]
+            self.memory.append({"date": self.date, "clauses": [f"{key}：{value}"], "about_other": False, "key": key})
+        elif tool == "memory_delete" and key:
+            self.memory = [m for m in self.memory if m["key"] != key]
+        return ""
+
+    def next_action(self, context: list) -> str:
+        return BaseAgent.next_action(self, context)
+
+    def save_snapshot(self):
+        return copy.deepcopy((self.memory, self.recent))
+
+    def load_snapshot(self, snap):
+        self.memory, self.recent = copy.deepcopy(snap)

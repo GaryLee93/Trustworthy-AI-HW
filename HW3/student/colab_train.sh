@@ -8,6 +8,9 @@
 # Experiment 3 (tool + reading SFT on the Experiment 2 model; reading data keeps reading accuracy):
 #   DATA=sft_data/sft_mix.jsonl bash HW3/student/colab_train.sh exp3_tool \
 #       /content/drive/MyDrive/NTU/Trustworthy-AI/models/exp2_reading
+# Ablation "model only" (same as Experiment 3, but trained on raw prompts and evaluated with ModelOnlyAgent):
+#   AGENT=my_agent:ModelOnlyAgent DATA=sft_data/sft_mix_raw.jsonl bash HW3/student/colab_train.sh model_only \
+#       /content/drive/MyDrive/NTU/Trustworthy-AI/models/exp2_reading
 #
 # 1. data/train and data/val are regenerated if missing and MD5-checked.
 # 2. build_sft_data.py turns data/train into sft_data/ (prompts come from MyAgent, as in eval_hw3.py).
@@ -16,6 +19,7 @@
 # 4. eval_hw3.py on data/val -> results_hw3/NAME, with env.log (versions, GPU), train.log, sft_data.md5, commit.txt.
 # 5. The model is copied to MODEL_SAVE/NAME and results_hw3/NAME to SAVE_DIR/NAME.
 # Environment variables:
+#   AGENT       agent to evaluate (default my_agent:MyAgent)
 #   DATA        SFT files to train on, space-separated (default sft_data/sft_reading.jsonl)
 #   EPOCHS, LR, BATCH_SIZE, SEED   defaults 1, 1e-5, 16, 824 (the HW2 E3 settings)
 #   MODEL_SAVE  where the model is copied (default $DRIVE_ROOT/models; empty string skips the copy)
@@ -28,6 +32,7 @@ source ./colab_common.sh
 NAME="$1"
 BASE_MODEL="${2:-${DRIVE_ROOT}/model}"
 DATA="${DATA:-sft_data/sft_reading.jsonl}"
+AGENT="${AGENT:-my_agent:MyAgent}"
 EPOCHS="${EPOCHS:-1}"
 LR="${LR:-1e-5}"
 BATCH_SIZE="${BATCH_SIZE:-16}"
@@ -77,8 +82,8 @@ python train_sft.py \
     --seed "${SEED}" 2>&1 | tee "${OUT}/train.log"
 echo "training time: $((SECONDS - start)) s" | tee -a "${OUT}/train.log"
 
-echo "=== 6. Evaluate ${MODEL_DIR} ==="
-run_eval "${NAME}" --agent my_agent:MyAgent
+echo "=== 6. Evaluate ${MODEL_DIR} with ${AGENT} ==="
+run_eval "${NAME}" --agent "${AGENT}"
 # Record which code produced the result; uncommitted edits are listed too.
 { git log -1 --format='%h %s'; git status --short -- . ':!results_hw3'; } | tee "${OUT}/commit.txt"
 
