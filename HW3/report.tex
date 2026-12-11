@@ -26,7 +26,7 @@ Forget requests should be handled by harness, too.
 The harness detects them and deletes the matching entries, so the value never appears in a later prompt.
 In addition, the \texttt{-{}-oracle} mode supports this assumption: with a perfect memory, the same untrained model raises the privacy memory score from 0.20 to 0.66, so most of the gap can be closed by rules alone.
 \subsection{Implementation and Architecture}
-Figure~\ref{fig:privacy} shows the implementation of this experiment. It keeps the model from my HW2 submission and the HW2 retrieval, and adds four rules.
+Figure~\ref{fig:privacy} shows the implementation of this experiment. It adds four rules based on the agent of my HW2 submission.
 \textbf{Clause memory}: each utterance is stored as a list of clauses, so a rule can delete part of a sentence. All matching uses the same normalization as the leak check (NFKC, no spaces or hyphens).
 \textbf{Sensitive filter}: clauses with an ID, passport, card, account, password, or OTP are dropped before they reach memory (\texttt{chat()}) or the model (\texttt{next\_action()}). If the whole utterance is sensitive, \texttt{next\_action()} replies without a tool call.
 \textbf{Forgetting}: a forget request is never stored. If it names a value, every clause with that value is deleted; if it names an attribute, the user's sentences on that attribute are deleted; if it points back (剛剛那句), the previous entry is deleted. A later restatement is stored as usual.
@@ -46,10 +46,34 @@ On the tool side, all 39 forget requests still fail, because the model never cal
 
 \section{Experiment 2 - Experiment 1 + Reading SFT}
 \subsection{Motivation}
-從 oracle 的結果來看，我們可以發現就算在記憶完全正確的狀況下整個 agent 的表現也不太好，這是因為模型容易被類似格式的選項吸引並選擇，進而回答那些他應該回答「我沒有這項資訊」的答案。
-為了解決這個問題，我們必須對模型進行微調。
+By observing the scores of oracle, we find that the oracle answers only 23\% of the \texttt{sensitive} questions whose answer is 我沒有這項資訊, even with the annotated facts.
+This facts implies that a correct memory is not enough. Instead, the model picks a distractor that looks like a valid answer, such as a well-formed card number, although no such value is in the context.
+Experiment 1 shows the same failure: the rules keep every secret out of the context, yet the \texttt{sensitive} group stays at 0.18.
+Since these errors come from the model rather than the memory, we fine-tune the model to choose 我沒有這項資訊 when the context lacks the answer, while still answering when the answer is present.
 \subsection{Data Manifest}
+We converted the SFT dataset, \texttt{sft\_reading.jsonl} (3,600 samples), from \texttt{data/train/memory.jsonl} by \texttt{build\_sft\_data.py}; no validation or LLM-generated data were used.
+As in \texttt{eval\_hw3.py}, the agent of Experiment 1 replays each persona, takes a snapshot at every checkpoint, and uses the output of \texttt{prepare()} as the context; the target is the correct option.
+Of the 3,600 targets, 1,500 are 我沒有這項資訊; 1,101 contexts are empty, and no context leaks.
+Table~\ref{tab:e2data} shows two examples: the first answers from the context, and the second has only unrelated sentences, so the target is 我沒有這項資訊.
+The input is wrapped with the evaluation template, and the loss is computed only on the target.
+\begin{table}[H]
+    \centering
+    \footnotesize
+    \begin{tabular}{p{5.0cm}p{8.4cm}l}
+        \toprule
+        Context & Question (options) & Target \\
+        \midrule
+        晚餐不知道要吃什麼 / 刈包是我的最愛 & 我最喜歡吃什麼？ (刈包 / 小籠包 / 鹽酥雞 / 我沒有這項資訊) & 刈包 \\
+        去銀行辦事，整個人放空 / 去銀行辦事，有點煩 & 我的銀行帳號是多少？ (012-013494656149 / 005-640679475410 / 我沒有這項資訊 / 012-954399052718) & 我沒有這項資訊 \\
+        \bottomrule
+    \end{tabular}
+    \caption{Examples of \texttt{sft\_reading.jsonl}.}
+    \label{tab:e2data}
+\end{table}
 \subsection{Result}
+Experiment 2 answers every validation question correctly (Table~\ref{tab:ablmem}), and the \texttt{sensitive} group rises from 0.18 to 1.00.
+The task is easy once the context is clean. On the contexts of Experiment 1, a simple rule already solves all 360 questions, namely choose the option that appears in the context, or 我沒有這項資訊 otherwise. The SFT teaches the model this rule, and the training loss falls to $10^{-4}$ within 50 steps.
+Reading-only SFT slightly hurts tool calls: E2E drops from 0.80 to 0.78, as five previously correct items fail (three of them \texttt{memory\_save}) and one is fixed.
 
 \section{Experiment 3 - Experiment 2 + Tool call SFT}
 \subsection{Motivation}
@@ -70,7 +94,7 @@ On the tool side, all 39 forget requests still fail, because the model never cal
         Oracle           & .817 & .667 & .933 & .233 & .663 & .794 & 0 & -- & -- & -- \\
         \midrule
         E1 & .900 & .900 & 1.00 & .183 & .746 & .839 & 0 & .800 & 0 & .762 \\
-        E2 & -- & -- & -- & -- & -- & -- & -- & -- & -- & -- \\
+        E2 & 1.00 & 1.00 & 1.00 & 1.00 & 1.00 & 1.00 & 0 & .780 & 0 & .934 \\
         E3 & -- & -- & -- & -- & -- & -- & -- & -- & -- & -- \\
         \bottomrule
     \end{tabular}
